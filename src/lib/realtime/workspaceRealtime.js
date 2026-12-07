@@ -108,7 +108,10 @@ export function reconcileCommissionerSubmissionView(
     };
   }
 
-  if (visibleRows.some((item) => String(item.id) === submissionId)) {
+  const isNewCreation = event?.entity === "submission"
+    && event?.operation === "create"
+    && new Date(submission.submittedAt).getTime() >= newSince;
+  if (!isNewCreation && visibleRows.some((item) => String(item.id) === submissionId)) {
     return {
       visibleRows: visibleRows.map((item) => (
         String(item.id) === submissionId ? submission : item
@@ -118,13 +121,12 @@ export function reconcileCommissionerSubmissionView(
   }
 
   const alreadyBuffered = bufferedRows.some((item) => String(item.id) === submissionId);
-  const isNewCreation = event?.entity === "submission"
-    && event?.operation === "create"
-    && new Date(submission.submittedAt).getTime() >= newSince;
   if (!alreadyBuffered && !isNewCreation) return current;
 
   return {
-    visibleRows,
+    visibleRows: isNewCreation
+      ? visibleRows.filter((item) => String(item.id) !== submissionId)
+      : visibleRows,
     bufferedRows: [
       submission,
       ...bufferedRows.filter((item) => String(item.id) !== submissionId),

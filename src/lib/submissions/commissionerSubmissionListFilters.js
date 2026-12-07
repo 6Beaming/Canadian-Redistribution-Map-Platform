@@ -1,4 +1,4 @@
-import { addDays, format, subDays } from "date-fns";
+import { addDays, format, subYears } from "date-fns";
 
 import {
   DEFAULT_VISIBLE_SUBMISSION_TYPES,
@@ -50,11 +50,11 @@ export function parseCommissionerFilterDayBound(value, { endOfDay = false } = {}
   return parsed.getTime();
 }
 
-/** Default window: last 30 local days through today+2, covering timezone edge days. */
+/** Default window: last local year through today+2, covering timezone edge days. */
 export const COMMISSIONER_TABLE_DEFAULT_END_PAD_DAYS = 2;
 
 export function createDefaultCommissionerTableFilters(now = new Date()) {
-  const dateStart = subDays(now, 30);
+  const dateStart = subYears(now, 1);
   const dateEnd = addDays(now, COMMISSIONER_TABLE_DEFAULT_END_PAD_DAYS);
   return {
     dateStart,

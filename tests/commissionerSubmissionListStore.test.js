@@ -12,9 +12,10 @@ import {
   isCommissionerListSurface,
 } from "../src/lib/submissions/commissionerSubmissionListStore.js";
 
-test("default commissioner filters pad the end date by two days and keep today visible", () => {
-  const now = new Date();
+test("default commissioner filters cover one year and pad the end date by two days", () => {
+  const now = new Date(2026, 11, 7, 12);
   const defaults = createDefaultCommissionerTableFilters(now);
+  assert.equal(defaults.createdFrom, "2025-12-07");
   const recent = {
     id: "recent",
     type: "feedback",

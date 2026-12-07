@@ -14,7 +14,11 @@ function appendFilters(url, filters = {}) {
 async function requestJson(url, options = {}) {
   const response = await fetch(url, { credentials: "include", ...options });
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.error || `Request failed (${response.status})`);
+  if (!response.ok) {
+    const error = new Error(payload.error || `Request failed (${response.status})`);
+    error.status = response.status;
+    throw error;
+  }
   return payload;
 }
 
@@ -107,11 +111,26 @@ export async function getAllMySubmissionTableRows(filters = {}, { signal, pageSi
   };
 }
 
-export async function getSubmissionTableRowById(submissionId) {
-  const payload = await requestJson(
-    `/api/submissions/table-row/${encodeURIComponent(submissionId)}`,
-  );
-  return payload.item ? applyCommissionerStatusVisibility(payload.item) : null;
+export async function getSubmissionTableRowById(submissionId, { recoverCreation = false } = {}) {
+  try {
+    const payload = await requestJson(
+      `/api/submissions/table-row/${encodeURIComponent(submissionId)}`,
+    );
+    return payload.item ? applyCommissionerStatusVisibility(payload.item) : null;
+  } catch (error) {
+    if (error.status !== 404) throw error;
+    if (!recoverCreation) return null;
+  }
+
+  // The scoped list can contain a new row even when the single-row lookup misses it.
+  let cursor = null;
+  do {
+    const { items, page } = await getCommissionerSubmissionTableRows({ query: submissionId, cursor });
+    const item = items.find((row) => String(row.id) === String(submissionId));
+    if (item) return item;
+    cursor = page.hasMore ? page.nextCursor : null;
+  } while (cursor);
+  return null;
 }
 
 export function subscribeCommissionerSubmissionTable({ onInvalidate, onRecover = onInvalidate }) {

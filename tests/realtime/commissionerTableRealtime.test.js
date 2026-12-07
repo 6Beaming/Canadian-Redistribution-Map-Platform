@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { test } from "@jest/globals";
+import { afterEach, jest, test } from "@jest/globals";
+import { getSubmissionTableRowById } from "../../src/services/submissionListsApi.js";
 import {
   getRealtimeSubmissionId,
   excludeBufferedCommissionerRows,
@@ -8,6 +9,50 @@ import {
   reconcileCommissionerSubmissionView,
   revealCommissionerSubmissionRows,
 } from "../../src/lib/realtime/workspaceRealtime.js";
+
+afterEach(() => jest.restoreAllMocks());
+
+test("a creation lookup can recover from a missing row using the scoped list", async () => {
+  const arrival = { id: "new-id", status: "pending", created_at: "2026-08-03T00:00:00Z" };
+  const fetch = jest.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(Response.json({ error: "Submission not found." }, { status: 404 }))
+    .mockResolvedValueOnce(Response.json({
+      items: [{ id: "unrelated", title: `Mention of ${arrival.id}` }, arrival],
+    }));
+
+  const row = await getSubmissionTableRowById(arrival.id, { recoverCreation: true });
+  assert.equal(fetch.mock.calls[0][0], "/api/submissions/table-row/new-id");
+  assert.equal(fetch.mock.calls[1][0], "/api/submissions?query=new-id");
+  const view = reconcileCommissionerSubmissionView(
+    { visibleRows: [], bufferedRows: [] },
+    { aggregateId: arrival.id, entity: "submission", operation: "create" },
+    { id: row.id, submittedAt: row.created_at },
+  );
+  assert.deepEqual(view.bufferedRows.map((item) => item.id), [arrival.id]);
+});
+
+test("a missing submission is ignored while other lookup failures surface", async () => {
+  const fetch = jest.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(Response.json({ error: "Submission not found." }, { status: 404 }))
+    .mockResolvedValueOnce(Response.json({ items: [{ id: "unrelated" }] }))
+    .mockResolvedValueOnce(Response.json({ error: "Database unavailable." }, { status: 503 }));
+
+  assert.equal(await getSubmissionTableRowById("missing", { recoverCreation: true }), null);
+  await assert.rejects(getSubmissionTableRowById("missing", { recoverCreation: true }), {
+    message: "Database unavailable.", status: 503,
+  });
+  assert.equal(fetch.mock.calls.length, 3);
+});
+
+test("a fresh creation stays buffered even if background paging fetched it first", () => {
+  const arrival = { id: "new", submittedAt: "2026-08-03T00:00:00Z" };
+  const event = { aggregateId: arrival.id, entity: "submission", operation: "create" };
+  const view = reconcileCommissionerSubmissionView(
+    { visibleRows: [arrival], bufferedRows: [] }, event, arrival,
+    [], { newSince: Date.parse("2026-08-02T00:00:00Z") },
+  );
+  assert.deepEqual(view, { visibleRows: [], bufferedRows: [arrival] });
+});
 
 test("cache refreshes and paging keep arrivals hidden until reveal", () => {
   const existing = Array.from({ length: 25 }, (_, index) => ({

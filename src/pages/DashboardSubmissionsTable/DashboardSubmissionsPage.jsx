@@ -236,12 +236,13 @@ export default function DashBoardSubmissionsPage() {
       }
 
       try {
-        const row = event.entity === "submission" && event.operation === "delete"
+        const isCreation = event?.entity === "submission" && event.operation === "create";
+        const row = event?.entity === "submission" && event.operation === "delete"
           ? null
-          : await getSubmissionTableRowById(submissionId);
+          : await getSubmissionTableRowById(submissionId, { recoverCreation: isCreation });
         if (!isMounted) return;
         const alreadyReceived = receivedCreationIdsRef.current.has(submissionId);
-        if (event?.entity === "submission" && event?.operation === "create") {
+        if (isCreation && row) {
           receivedCreationIdsRef.current.add(submissionId);
         }
         if (row) {
@@ -249,13 +250,20 @@ export default function DashBoardSubmissionsPage() {
         } else {
           storeRef.current.removeItem(submissionId, { notify: false });
         }
-        setSubmissionView((current) => reconcileCommissionerSubmissionView(
+        const current = submissionViewRef.current;
+        const next = reconcileCommissionerSubmissionView(
           current,
           event,
           row ? toTableSubmission(row) : null,
           hints,
           { newSince: alreadyReceived ? Number.POSITIVE_INFINITY : newSubmissionsSinceRef.current },
-        ));
+        );
+        setSubmissionView(next);
+        if (isCreation && next.visibleRows.length < current.visibleRows.length) {
+          // Background paging can load the new row before its event resolves.
+          applyCacheToViewRef.current();
+        }
+        setLoadError("");
       } catch (err) {
         if (isMounted) {
           setLoadError(err.message || "Unable to refresh submissions.");
