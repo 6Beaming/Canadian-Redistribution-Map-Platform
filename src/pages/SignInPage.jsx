@@ -1,5 +1,6 @@
 import { LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { RouteLoadingPage } from "@/components/non_prebuilt/RouteLoadingPage.jsx";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { authApi } from "../services/authApi.js";
@@ -17,7 +18,7 @@ export default function SignInPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const onboarding = useAuthOnboarding();
-  const { markSignedIn } = useAuth();
+  const { markSignedIn, refreshSession, sessionStatus } = useAuth();
   const [form, setForm] = useState(initialSignInForm);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -91,6 +92,14 @@ export default function SignInPage() {
     } finally {
       setIsSubmitting(false);
     }
+  }
+
+  if (sessionStatus === "checking" || sessionStatus === "signed-in") {
+    return <RouteLoadingPage />;
+  }
+
+  if (sessionStatus === "unavailable") {
+    return <RouteLoadingPage error="Couldn't verify your session." onRetry={refreshSession} />;
   }
 
   if (onboarding.pendingProfileUser) {

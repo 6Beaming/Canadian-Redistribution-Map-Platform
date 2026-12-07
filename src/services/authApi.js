@@ -1,9 +1,7 @@
 const transientStatuses = new Set([502, 503, 504]);
 
 function wait(ms) {
-  return new Promise((resolve) => {
-    window.setTimeout(resolve, ms);
-  });
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function isTransientRequestError(error) {
@@ -51,18 +49,19 @@ async function requestWithTransientRetry(path, options = {}) {
   try {
     return await request(path, options);
   } catch (error) {
-    if (!isTransientRequestError(error)) {
+    if (options.signal?.aborted || !isTransientRequestError(error)) {
       throw error;
     }
 
     await wait(500);
+    options.signal?.throwIfAborted();
     return request(path, options);
   }
 }
 
 export const authApi = {
-  getCurrentUser() {
-    return request("/api/auth/me");
+  getCurrentUser({ signal } = {}) {
+    return requestWithTransientRetry("/api/auth/me", { signal });
   },
   updateCommissionerProfile(profile) {
     return request("/api/auth/me", {

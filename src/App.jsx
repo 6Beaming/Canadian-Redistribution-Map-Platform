@@ -33,10 +33,14 @@ import { RouteLoadingPage } from "./components/non_prebuilt/RouteLoadingPage.jsx
 import { Toaster } from "@/components/ui/sonner";
 
 function RequireCommissioner() {
-  const { sessionStatus, user } = useAuth();
+  const { refreshSession, sessionStatus, user } = useAuth();
 
   if (sessionStatus === "checking") {
     return <RouteLoadingPage />;
+  }
+
+  if (sessionStatus === "unavailable") {
+    return <RouteLoadingPage error="Couldn't verify your session." onRetry={refreshSession} />;
   }
 
   if (sessionStatus === "signed-out") {
